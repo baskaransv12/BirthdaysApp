@@ -34,6 +34,8 @@ public class AddItemsActivity extends AppCompatActivity {
     private TextInputEditText editDate;
     private ShapeableImageView editPhoto;
     private byte[] selectedPhotoBytes = null;
+    private int birthdayId = -1;
+    private boolean isEditMode = false;
 
     private final ActivityResultLauncher<Intent> imagePickerLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -68,14 +70,39 @@ public class AddItemsActivity extends AppCompatActivity {
         dialogTitle.setText("Add New Birthday");
         btnSave.setText("Save Birthday");
 
+        // Check for edit mode
+        birthdayId = getIntent().getIntExtra("birthday_id", -1);
+        if (birthdayId != -1) {
+            isEditMode = true;
+            dialogTitle.setText("Edit Birthday");
+            btnSave.setText("Update Birthday");
+            loadBirthdayData(birthdayId);
+        }
+
         editDate.setOnClickListener(v -> showDatePicker(editDate));
         editPhoto.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
             imagePickerLauncher.launch(intent);
         });
 
-        btnSave.setOnClickListener(v -> addBirthdayToDatabase());
+        btnSave.setOnClickListener(v -> saveOrUpdateBirthday());
         btnCancel.setOnClickListener(v -> finish());
+    }
+
+    private void loadBirthdayData(int id) {
+        new Thread(() -> {
+            Birthday birthday = BDDbClass.getInstance(this).birthdayDao().getBirthdayById(id);
+            if (birthday != null) {
+                runOnUiThread(() -> {
+                    editName.setText(birthday.getName());
+                    editDate.setText(birthday.getDob());
+                    if (birthday.getPhoto() != null) {
+                        selectedPhotoBytes = birthday.getPhoto();
+                        editPhoto.setImageBitmap(ImageUtils.byteArrayToBitmap(selectedPhotoBytes));
+                    }
+                });
+            }
+        }).start();
     }
 
     private void showDatePicker(TextInputEditText dateField) {
@@ -94,7 +121,7 @@ public class AddItemsActivity extends AppCompatActivity {
         });
     }
 
-    public void addBirthdayToDatabase() {
+    public void saveOrUpdateBirthday() {
         String name = editName.getText().toString().trim();
         String date = editDate.getText().toString().trim();
 
@@ -104,14 +131,34 @@ public class AddItemsActivity extends AppCompatActivity {
         }
 
         BDDbClass db = BDDbClass.getInstance(getApplicationContext());
-        bd = new Birthday(name, date, selectedPhotoBytes);
-
+        
         new Thread(() -> {
-            db.birthdayDao().insert(bd);
-            runOnUiThread(() -> {
-                Toast.makeText(this, "Birthday added successfully", Toast.LENGTH_SHORT).show();
-                finish();
-            });
+            if (isEditMode) {
+                Birthday existingBirthday = db.birthdayDao().getBirthdayById(birthdayId);
+                if (existingBirthday != null) {
+                    existingBirthday.setName(name);
+                    existingBirthday.setDob(date);
+                    existingBirthday.setPhoto(selectedPhotoBytes);
+                    db.birthdayDao().update(existingBirthday);
+                    
+                    // Reschedule notification
+                    NotificationHelper.cancelBirthdayNotification(getApplicationContext(), birthdayId);
+                    NotificationHelper.scheduleBirthdayNotification(getApplicationContext(), name, date, birthdayId);
+                    
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, "Birthday updated successfully", Toast.LENGTH_SHORT).show();
+                        finish();
+                    });
+                }
+            } else {
+                bd = new Birthday(name, date, selectedPhotoBytes);
+                long id = db.birthdayDao().insert(bd);
+                NotificationHelper.scheduleBirthdayNotification(getApplicationContext(), name, date, (int) id);
+                runOnUiThread(() -> {
+                    Toast.makeText(this, "Birthday added successfully", Toast.LENGTH_SHORT).show();
+                    finish();
+                });
+            }
         }).start();
     }
 }

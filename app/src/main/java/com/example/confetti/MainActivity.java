@@ -36,17 +36,30 @@ private FloatingActionButton btnAdd;
         bdList = new ArrayList<>();
         birthdayRecyclerView.setLayoutManager(new LinearLayoutManager(this));
         
-        // Initialize adapter with delete listener
+        // Initialize adapter with delete listener and long click listener for editing
         bdAdapter = new BdAdapterClass(bdList, (birthday, position) -> {
-            // Handle delete on background thread
-            new Thread(() -> {
-                BDDbClass.getInstance(getApplicationContext()).birthdayDao().delete(birthday);
-                runOnUiThread(() -> {
-                    bdList.remove(position);
-                    bdAdapter.notifyItemRemoved(position);
-                    Toast.makeText(MainActivity.this, "Birthday Deleted "+position, Toast.LENGTH_SHORT).show();
-                });
-            }).start();
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle("Delete Birthday")
+                    .setMessage("Are you sure you want to delete " + birthday.getName() + "'s birthday?")
+                    .setPositiveButton("Delete", (dialog, which) -> {
+                        // Handle delete on background thread
+                        new Thread(() -> {
+                            BDDbClass.getInstance(getApplicationContext()).birthdayDao().delete(birthday);
+                            NotificationHelper.cancelBirthdayNotification(getApplicationContext(), birthday.id);
+                            runOnUiThread(() -> {
+                                bdList.remove(position);
+                                bdAdapter.notifyItemRemoved(position);
+                                Toast.makeText(MainActivity.this, "Birthday Deleted", Toast.LENGTH_SHORT).show();
+                            });
+                        }).start();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        }, (birthday, position) -> {
+            // Handle edit on long click
+            Intent intent = new Intent(MainActivity.this, AddItemsActivity.class);
+            intent.putExtra("birthday_id", birthday.id);
+            startActivity(intent);
         });
 
         birthdayRecyclerView.setAdapter(bdAdapter);

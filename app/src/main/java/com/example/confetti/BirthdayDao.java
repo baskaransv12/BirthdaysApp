@@ -5,6 +5,7 @@ import androidx.room.Dao;
 import androidx.room.Delete;
 import androidx.room.Insert;
 import androidx.room.Query;
+import androidx.room.Update;
 
 import java.util.List;
 
@@ -12,7 +13,13 @@ import java.util.List;
 public interface BirthdayDao {
 
     @Insert
-    void insert(Birthday bd);
+    long insert(Birthday bd);
+
+    @Update
+    void update(Birthday bd);
+
+    @Query("SELECT * FROM birthdays_table WHERE id = :id")
+    Birthday getBirthdayById(int id);
 
     @Query("SELECT * FROM birthdays_table")
     List<Birthday> getAllBirthdays();
